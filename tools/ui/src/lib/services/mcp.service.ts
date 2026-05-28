@@ -737,21 +737,27 @@ export class MCPService {
 			// Terminate the session first for streamable-http transports to cleanly
 			// close streams, matching the inspector's disconnect flow.
 			if (connection.transport instanceof StreamableHTTPClientTransport) {
-				await connection.transport.terminateSession();
+				await connection.transport.terminateSession().catch(e => {
+					console.warn(`[MCPService][${connection.serverName}] Failed to cleanly terminate session:`, e);
+				});
 			}
-
-			// Clear error handlers before closing to prevent noise from expected
-			// abort errors during shutdown. The inspector avoids this entirely
-			// by not setting onerror, but since we use it for protocol logging,
-			// we must clear it before disconnect.
-			connection.client.onerror = undefined;
-			if (connection.transport.onclose) {
-				connection.transport.onclose = undefined;
-			}
-
-			await connection.client.close();
 		} catch (error) {
-			console.warn(`[MCPService][${connection.serverName}] Error during disconnect:`, error);
+			console.warn(`[MCPService][${connection.serverName}] Error during terminateSession:`, error);
+		} finally {
+			try {
+				// Clear error handlers before closing to prevent noise from expected
+				// abort errors during shutdown. The inspector avoids this entirely
+				// by not setting onerror, but since we use it for protocol logging,
+				// we must clear it before disconnect.
+				connection.client.onerror = undefined;
+				if (connection.transport.onclose) {
+					connection.transport.onclose = undefined;
+				}
+
+				await connection.client.close();
+			} catch (closeError) {
+				console.warn(`[MCPService][${connection.serverName}] Error during client close:`, closeError);
+			}
 		}
 	}
 
